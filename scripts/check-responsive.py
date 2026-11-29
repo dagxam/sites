@@ -43,6 +43,8 @@ try:
         request(session+'/url',{'url':'http://127.0.0.1:'+str(server.server_port)+'/index.html'})
         wait(lambda:js("return document.body.dataset.release==='2.0.0' && document.querySelector('.hero-portrait img').complete && document.querySelector('.hero-portrait img').naturalWidth>0 && document.querySelector('.about-photo img').naturalWidth>0"))
         dimensions=js("return {width:innerWidth,scroll:document.documentElement.scrollWidth,tracks:document.querySelectorAll('.track').length,hero:document.querySelector('.hero').getBoundingClientRect().height}")
+        if dimensions['scroll']>w+1:
+            print('Overflow candidates:',js("return Array.from(document.querySelectorAll('body *')).map(e=>({tag:e.tagName,cls:typeof e.className==='string'?e.className:'svg',left:e.getBoundingClientRect().left,right:e.getBoundingClientRect().right,width:e.getBoundingClientRect().width})).filter(e=>e.width>0&&(e.right>innerWidth+1||e.left< -1)).slice(0,25)"))
         assert dimensions['width']==w and dimensions['scroll']<=w+1 and dimensions['tracks']==3, (w,dimensions)
         if w<=600:
             js("document.querySelector('.mobile-menu').click()")
