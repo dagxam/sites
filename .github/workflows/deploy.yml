@@ -66,7 +66,33 @@ jobs:
             echo "::error::Configure repository secrets FTP_URL, FTP_USERNAME and FTP_PASSWORD before deployment."
             exit 1
           fi
-          case "$FTP_URL" in ftp://*/zainab/) ;; *) echo "::error::FTP_URL must be a full ftp:// URL ending with /zainab/ to protect the site root"; exit 1;; esac
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+          raw = os.environ['FTP_URL'].strip()
+          if not raw.lower().startswith('ftp://'):
+              print('::error::FTP_URL must begin with ftp://')
+              raise SystemExit(1)
+          try:
+              u = urlsplit(raw)
+              valid_host = bool(u.hostname) and not any(c.isspace() for c in u.netloc)
+              port = u.port
+          except ValueError:
+              print('::error::FTP_URL contains an invalid server or port')
+              raise SystemExit(1)
+          if not valid_host or u.username is not None or u.password is not None or u.query or u.fragment:
+              print('::error::FTP_URL must contain the FTP server and directory only, without credentials, query or fragment')
+              raise SystemExit(1)
+          path = u.path.rstrip('/')
+          if not path.endswith('/zainab') or any(p in ('.', '..') for p in path.split('/')) or any(c in raw for c in ('\r', '\n', '\\')):
+              print('::error::FTP_URL directory must end in /zainab (trailing slash is optional). Check the directory relative to the FTP login.')
+              raise SystemExit(1)
+          normalized = 'ftp://' + u.netloc + path + '/'
+          print('::add-mask::' + normalized)
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('DEPLOY_FTP_URL=' + normalized + '\n')
+          print('FTP URL format passed; trailing slash normalized.')
+          PY
       - name: Upload index over plain FTP
         env:
           FTP_URL: ${{ secrets.FTP_URL }}
@@ -74,7 +100,7 @@ jobs:
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           set -eu
-          curl --silent --show-error --fail --proto '=ftp' --connect-timeout 20 --max-time 120 --retry 2 --user "$FTP_USERNAME:$FTP_PASSWORD" --upload-file zainab/index.html "${FTP_URL}index.html"
+          curl --silent --show-error --fail --proto '=ftp' --connect-timeout 20 --max-time 120 --retry 2 --user "$FTP_USERNAME:$FTP_PASSWORD" --upload-file zainab/index.html "${DEPLOY_FTP_URL}index.html"
       - name: Verify production matches repository
         run: |
           set -eu
